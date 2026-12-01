@@ -107,13 +107,21 @@ func (engine *SiliconFlowEngine) Chat(ctx context.Context, senderId, targetId st
 		Tools:     getTools(),
 	}
 	body := tools.ToJson(req)
-	fmt.Println(body)
 	resp, code, err := tools.HttpDoBytesWithTimeout(http.MethodPost, engine.Url, headers, body, 0)
 	if err != nil || code != http.StatusOK {
 		logs.WithContext(ctx).Errorf("call siliconflow api failed. http_code:%d,err:%v", code, err)
 		return ""
 	}
-	return string(resp)
+	var chatResp SiliconFlowChatResp
+	if err := tools.JsonUnMarshal(resp, &chatResp); err != nil {
+		logs.WithContext(ctx).Errorf("parse siliconflow resp failed. raw:%s, err:%v", string(resp), err)
+		return ""
+	}
+	if len(chatResp.Choices) == 0 || chatResp.Choices[0].Message == nil {
+		logs.WithContext(ctx).Errorf("siliconflow resp missing choices/message. raw:%s", string(resp))
+		return ""
+	}
+	return chatResp.Choices[0].Message.Content
 }
 
 func getTools() []*SiliconFlowTool {
