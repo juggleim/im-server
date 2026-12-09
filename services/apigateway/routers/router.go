@@ -44,6 +44,7 @@ func Route(eng *gin.Engine, prefix string) {
 	group.GET("/hismsgs/query", apis.QryHisMsgs)
 	group.POST("/hismsgs/clean", apis.CleanHisMsgs)
 	group.POST("/hismsgs/recall", apis.RecallHisMsgs)
+	group.POST("/hismsgs/batch_recall", apis.BatchRecallHisMsgs)
 	group.POST("/hismsgs/del", apis.DelHisMsgs)
 	group.POST("/hismsgs/modify", apis.ModifyHisMsg)
 	group.POST("/hismsgs/import", apis.ImportHisMsg)

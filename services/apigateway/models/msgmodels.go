@@ -1,5 +1,10 @@
 package models
 
+import (
+	"encoding/json"
+	"errors"
+)
+
 type SendMsgReq struct {
 	SenderId          string       `json:"sender_id"`
 	ReceiverId        string       `json:"receiver_id"`
@@ -113,6 +118,32 @@ type RecallHisMsgsReq struct {
 	Exts        map[string]string `json:"exts"`
 
 	CheckPermission bool `json:"check_permission"`
+}
+
+// RecallMsgIDs distinguishes an omitted selector from a malformed explicit one.
+type RecallMsgIDs []string
+
+func (ids *RecallMsgIDs) UnmarshalJSON(data []byte) error {
+	var list []string
+	if err := json.Unmarshal(data, &list); err != nil {
+		return err
+	}
+	if list == nil {
+		return errors.New("msg_ids must be an array")
+	}
+	*ids = list
+	return nil
+}
+
+type BatchRecallHisMsgsReq struct {
+	FromId      string       `json:"from_id"`
+	TargetId    string       `json:"target_id"`
+	SubChannel  string       `json:"sub_channel"`
+	ChannelType int32        `json:"channel_type"`
+	SenderId    string       `json:"sender_id"`
+	BeginTime   int64        `json:"begin"`
+	EndTime     int64        `json:"end"`
+	MsgIds      RecallMsgIDs `json:"msg_ids,omitempty"`
 }
 
 type ModifyHisMsgReq struct {

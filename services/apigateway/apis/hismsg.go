@@ -10,6 +10,7 @@ import (
 	"im-server/services/commonservices"
 	"im-server/services/commonservices/msgdefines"
 	"sort"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"google.golang.org/protobuf/proto"
@@ -69,6 +70,54 @@ func RecallHisMsgs(ctx *gin.Context) {
 		return
 	}
 	tools.SuccessHttpResp(ctx, nil)
+}
+
+func BatchRecallHisMsgs(ctx *gin.Context) {
+	var req models.BatchRecallHisMsgsReq
+	if err := ctx.BindJSON(&req); err != nil {
+		tools.ErrorHttpResp(ctx, errs.IMErrorCode_API_REQ_BODY_ILLEGAL)
+		return
+	}
+	payload := batchRecallPayload(req, time.Now().UnixMilli())
+	if payload == nil {
+		tools.ErrorHttpResp(ctx, errs.IMErrorCode_MSG_PARAM_ILLEGAL)
+		return
+	}
+	converId := commonservices.GetConversationId(req.FromId, req.TargetId, payload.ChannelType)
+	code, _, err := bases.SyncRpcCall(services.ToRpcCtx(ctx, req.FromId), "batch_recall_msg", converId, payload, nil)
+	if err != nil {
+		tools.ErrorHttpResp(ctx, errs.IMErrorCode_API_INTERNAL_TIMEOUT)
+		return
+	}
+	if code != errs.IMErrorCode_SUCCESS {
+		tools.ErrorHttpResp(ctx, errs.IMErrorCode(code))
+		return
+	}
+	tools.SuccessHttpResp(ctx, nil)
+}
+
+func batchRecallPayload(req models.BatchRecallHisMsgsReq, now int64) *pbobjs.BatchRecallMsgReq {
+	channel := pbobjs.ChannelType(req.ChannelType)
+	if req.FromId == "" || req.TargetId == "" || (channel != pbobjs.ChannelType_Private && channel != pbobjs.ChannelType_Group) {
+		return nil
+	}
+	payload := &pbobjs.BatchRecallMsgReq{TargetId: req.TargetId, ChannelType: channel, SubChannel: req.SubChannel}
+	if req.MsgIds != nil {
+		// Empty repeated fields cannot be distinguished from an omitted list over RPC.
+		if !msgdefines.ValidBatchRecallIDs(req.MsgIds) {
+			return nil
+		}
+		payload.MsgIds = req.MsgIds
+		return payload
+	}
+	if req.EndTime == 0 {
+		req.EndTime = now
+	}
+	if req.SenderId == "" || req.BeginTime < 0 || req.EndTime < req.BeginTime {
+		return nil
+	}
+	payload.SenderId, payload.BeginTime, payload.EndTime = req.SenderId, req.BeginTime, req.EndTime
+	return payload
 }
 
 func CleanHisMsgs(ctx *gin.Context) {

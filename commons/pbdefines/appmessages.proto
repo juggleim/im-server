@@ -1180,3 +1180,13 @@ message UserOnlineDevice {
   string deviceId = 1;
   string platform = 2;
 }
+
+message BatchRecallMsgReq{
+  string targetId = 1;
+  ChannelType channelType = 2;
+  string senderId = 3;
+  int64 beginTime = 4;
+  int64 endTime = 5;
+  string subChannel = 6;
+  repeated string msgIds = 7;
+}

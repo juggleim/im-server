@@ -392,6 +392,7 @@ CREATE TABLE IF NOT EXISTS `g_hismsgs` (
   `destroy_time` bigint DEFAULT 0,
   `life_time_after_read` bigint DEFAULT 0,
   `is_portion` tinyint DEFAULT 0,
+  `original_msg_body` mediumblob DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_appkey_converid` (`app_key`,`conver_id`,`sub_channel`,`msg_id`,`send_time`),
   KEY `idx_conver_time` (`app_key`,`conver_id`,`sub_channel`,`send_time`),
@@ -699,6 +700,7 @@ CREATE TABLE IF NOT EXISTS `p_hismsgs` (
   `msg_exset` mediumblob,
   `destroy_time` bigint DEFAULT 0,
   `life_time_after_read` bigint DEFAULT 0,
+  `original_msg_body` mediumblob DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_app_key_conver_id` (`app_key`,`conver_id`,`sub_channel`,`msg_id`,`send_time`),
   KEY `idx_conver_time` (`app_key`,`conver_id`,`sub_channel`,`send_time`),
@@ -1088,5 +1090,5 @@ PARTITION BY RANGE (`partition_day`) (
   PARTITION `p_future` VALUES LESS THAN MAXVALUE
 );
 
-INSERT IGNORE INTO `globalconfs` (`conf_key`,`conf_value`)VALUES('jimdb_version','20261103');
+INSERT IGNORE INTO `globalconfs` (`conf_key`,`conf_value`)VALUES('jimdb_version','20261209');
 INSERT IGNORE INTO `accounts`(`account`,`password`)VALUES('admin','7c4a8d09ca3762af61e59520943dc26494f8941b');

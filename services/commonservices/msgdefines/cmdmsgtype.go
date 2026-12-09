@@ -1,5 +1,14 @@
 package msgdefines
 
+import "slices"
+
+const maxBatchRecallIDs = 100
+
+// ValidBatchRecallIDs checks the explicit ID selection before deduplication.
+func ValidBatchRecallIDs(ids []string) bool {
+	return len(ids) > 0 && len(ids) <= maxBatchRecallIDs && !slices.Contains(ids, "")
+}
+
 var (
 	CmdMsgType_ClearUnread      string = "jg:clearunread"
 	CmdMsgType_MarkUnread       string = "jg:markunread"
@@ -22,6 +31,7 @@ var (
 	CmdMsgType_GrpReadNtf       string = "jg:grpreadntf"
 	CmdMsgType_Recall           string = "jg:recall"
 	CmdMsgType_RecallInfo       string = "jg:recallinfo"
+	CmdMsgType_RecallCustom     string = "jg:recallcustom"
 	CmdMsgType_TopMsg           string = "jg:topmsg"
 	CmdMsgType_ActivedCall      string = "jg:activedcall"
 )
@@ -50,6 +60,7 @@ func init() {
 	cmdMsgMap[CmdMsgType_GrpReadNtf] = true
 	cmdMsgMap[CmdMsgType_Recall] = true
 	cmdMsgMap[CmdMsgType_RecallInfo] = true
+	cmdMsgMap[CmdMsgType_RecallCustom] = true
 	cmdMsgMap[CmdMsgType_TopMsg] = true
 	cmdMsgMap[CmdMsgType_ActivedCall] = true
 }

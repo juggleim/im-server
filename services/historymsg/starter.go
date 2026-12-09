@@ -37,6 +37,9 @@ func (manager *HistoryMsgManager) RegisterActors(register gmicro.IActorRegister)
 	register.RegisterActor("recall_msg", func() actorsystem.IUntypedActor {
 		return bases.BaseProcessActor(&actors.RecallMsgActor{}, serviceName)
 	})
+	register.RegisterActor("batch_recall_msg", func() actorsystem.IUntypedActor {
+		return bases.BaseProcessActor(&actors.BatchRecallMsgActor{}, serviceName)
+	})
 	register.RegisterActor("modify_msg", func() actorsystem.IUntypedActor {
 		return bases.BaseProcessActor(&actors.ModifyMsgActor{}, serviceName)
 	})

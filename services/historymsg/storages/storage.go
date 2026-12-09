@@ -2,10 +2,21 @@ package storages
 
 import (
 	"im-server/commons/configures"
+	"im-server/commons/pbdefines/pbobjs"
 	"im-server/services/historymsg/storages/dbs"
 	"im-server/services/historymsg/storages/models"
 	"im-server/services/historymsg/storages/mongodbs"
 )
+
+func RecallHistoryStores(channel pbobjs.ChannelType) []models.RecallHistoryStorage {
+	if channel != pbobjs.ChannelType_Private && channel != pbobjs.ChannelType_Group {
+		return nil
+	}
+	if configures.Config.MsgStoreEngine == configures.MsgStoreEngine_Mongo {
+		return []models.RecallHistoryStorage{mongodbs.NewRecallHistoryStore(channel)}
+	}
+	return dbs.RecallHistoryStores(channel)
+}
 
 func NewPrivateHisMsgStorage() models.IPrivateHisMsgStorage {
 	switch configures.Config.MsgStoreEngine {

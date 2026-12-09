@@ -11363,6 +11363,98 @@ func (x *UserOnlineDevice) GetPlatform() string {
 	return ""
 }
 
+type BatchRecallMsgReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TargetId      string                 `protobuf:"bytes,1,opt,name=targetId,proto3" json:"targetId,omitempty"`
+	ChannelType   ChannelType            `protobuf:"varint,2,opt,name=channelType,proto3,enum=ChannelType" json:"channelType,omitempty"`
+	SenderId      string                 `protobuf:"bytes,3,opt,name=senderId,proto3" json:"senderId,omitempty"`
+	BeginTime     int64                  `protobuf:"varint,4,opt,name=beginTime,proto3" json:"beginTime,omitempty"`
+	EndTime       int64                  `protobuf:"varint,5,opt,name=endTime,proto3" json:"endTime,omitempty"`
+	SubChannel    string                 `protobuf:"bytes,6,opt,name=subChannel,proto3" json:"subChannel,omitempty"`
+	MsgIds        []string               `protobuf:"bytes,7,rep,name=msgIds,proto3" json:"msgIds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchRecallMsgReq) Reset() {
+	*x = BatchRecallMsgReq{}
+	mi := &file_commons_pbdefines_appmessages_proto_msgTypes[156]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchRecallMsgReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchRecallMsgReq) ProtoMessage() {}
+
+func (x *BatchRecallMsgReq) ProtoReflect() protoreflect.Message {
+	mi := &file_commons_pbdefines_appmessages_proto_msgTypes[156]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchRecallMsgReq.ProtoReflect.Descriptor instead.
+func (*BatchRecallMsgReq) Descriptor() ([]byte, []int) {
+	return file_commons_pbdefines_appmessages_proto_rawDescGZIP(), []int{156}
+}
+
+func (x *BatchRecallMsgReq) GetTargetId() string {
+	if x != nil {
+		return x.TargetId
+	}
+	return ""
+}
+
+func (x *BatchRecallMsgReq) GetChannelType() ChannelType {
+	if x != nil {
+		return x.ChannelType
+	}
+	return ChannelType_Unknown
+}
+
+func (x *BatchRecallMsgReq) GetSenderId() string {
+	if x != nil {
+		return x.SenderId
+	}
+	return ""
+}
+
+func (x *BatchRecallMsgReq) GetBeginTime() int64 {
+	if x != nil {
+		return x.BeginTime
+	}
+	return 0
+}
+
+func (x *BatchRecallMsgReq) GetEndTime() int64 {
+	if x != nil {
+		return x.EndTime
+	}
+	return 0
+}
+
+func (x *BatchRecallMsgReq) GetSubChannel() string {
+	if x != nil {
+		return x.SubChannel
+	}
+	return ""
+}
+
+func (x *BatchRecallMsgReq) GetMsgIds() []string {
+	if x != nil {
+		return x.MsgIds
+	}
+	return nil
+}
+
 var File_commons_pbdefines_appmessages_proto protoreflect.FileDescriptor
 
 const file_commons_pbdefines_appmessages_proto_rawDesc = "" +
@@ -12348,7 +12440,17 @@ const file_commons_pbdefines_appmessages_proto_rawDesc = "" +
 	"\x0fexcludedUserIds\x18\x02 \x03(\tR\x0fexcludedUserIds\"J\n" +
 	"\x10UserOnlineDevice\x12\x1a\n" +
 	"\bdeviceId\x18\x01 \x01(\tR\bdeviceId\x12\x1a\n" +
-	"\bplatform\x18\x02 \x01(\tR\bplatform*x\n" +
+	"\bplatform\x18\x02 \x01(\tR\bplatform\"\xeb\x01\n" +
+	"\x11BatchRecallMsgReq\x12\x1a\n" +
+	"\btargetId\x18\x01 \x01(\tR\btargetId\x12.\n" +
+	"\vchannelType\x18\x02 \x01(\x0e2\f.ChannelTypeR\vchannelType\x12\x1a\n" +
+	"\bsenderId\x18\x03 \x01(\tR\bsenderId\x12\x1c\n" +
+	"\tbeginTime\x18\x04 \x01(\x03R\tbeginTime\x12\x18\n" +
+	"\aendTime\x18\x05 \x01(\x03R\aendTime\x12\x1e\n" +
+	"\n" +
+	"subChannel\x18\x06 \x01(\tR\n" +
+	"subChannel\x12\x16\n" +
+	"\x06msgIds\x18\a \x03(\tR\x06msgIds*x\n" +
 	"\n" +
 	"RpcMsgType\x12\v\n" +
 	"\aUserPub\x10\x00\x12\x0e\n" +
@@ -12442,7 +12544,7 @@ func file_commons_pbdefines_appmessages_proto_rawDescGZIP() []byte {
 }
 
 var file_commons_pbdefines_appmessages_proto_enumTypes = make([]protoimpl.EnumInfo, 15)
-var file_commons_pbdefines_appmessages_proto_msgTypes = make([]protoimpl.MessageInfo, 167)
+var file_commons_pbdefines_appmessages_proto_msgTypes = make([]protoimpl.MessageInfo, 168)
 var file_commons_pbdefines_appmessages_proto_goTypes = []any{
 	(RpcMsgType)(0),                  // 0: RpcMsgType
 	(MentionType)(0),                 // 1: MentionType
@@ -12615,21 +12717,22 @@ var file_commons_pbdefines_appmessages_proto_goTypes = []any{
 	(*UserStatusItem)(nil),           // 168: UserStatusItem
 	(*UserStatusFriDispatch)(nil),    // 169: UserStatusFriDispatch
 	(*UserOnlineDevice)(nil),         // 170: UserOnlineDevice
-	nil,                              // 171: RpcMessageWraper.ExtParamsEntry
-	nil,                              // 172: DownMsg.TransMsgMapEntry
-	nil,                              // 173: ConverExts.ConverTagsEntry
-	nil,                              // 174: ConverExts.GlobalConverTagsEntry
-	nil,                              // 175: UserInfosResp.UserInfoMapEntry
-	nil,                              // 176: CheckFriendsResp.CheckResultsEntry
-	nil,                              // 177: GroupInfosResp.GroupInfoMapEntry
-	nil,                              // 178: CheckGroupMembersResp.MemberIdMapEntry
-	nil,                              // 179: QryGrpMemberSettingsResp.GroupSettingsEntry
-	nil,                              // 180: QryGrpMemberSettingsResp.MemberSettingsEntry
-	nil,                              // 181: QryGrpMemberSettingsResp.MemberExtsEntry
+	(*BatchRecallMsgReq)(nil),        // 171: BatchRecallMsgReq
+	nil,                              // 172: RpcMessageWraper.ExtParamsEntry
+	nil,                              // 173: DownMsg.TransMsgMapEntry
+	nil,                              // 174: ConverExts.ConverTagsEntry
+	nil,                              // 175: ConverExts.GlobalConverTagsEntry
+	nil,                              // 176: UserInfosResp.UserInfoMapEntry
+	nil,                              // 177: CheckFriendsResp.CheckResultsEntry
+	nil,                              // 178: GroupInfosResp.GroupInfoMapEntry
+	nil,                              // 179: CheckGroupMembersResp.MemberIdMapEntry
+	nil,                              // 180: QryGrpMemberSettingsResp.GroupSettingsEntry
+	nil,                              // 181: QryGrpMemberSettingsResp.MemberSettingsEntry
+	nil,                              // 182: QryGrpMemberSettingsResp.MemberExtsEntry
 }
 var file_commons_pbdefines_appmessages_proto_depIdxs = []int32{
 	0,   // 0: RpcMessageWraper.rpcMsgType:type_name -> RpcMsgType
-	171, // 1: RpcMessageWraper.extParams:type_name -> RpcMessageWraper.ExtParamsEntry
+	172, // 1: RpcMessageWraper.extParams:type_name -> RpcMessageWraper.ExtParamsEntry
 	21,  // 2: RpcMessageWraper.modifiedMsg:type_name -> DownMsg
 	100, // 3: RpcMessageWraper.senderInfo:type_name -> UserInfo
 	132, // 4: RpcMessageWraper.senderFriendInfo:type_name -> FriendInfo
@@ -12655,7 +12758,7 @@ var file_commons_pbdefines_appmessages_proto_depIdxs = []int32{
 	54,  // 24: DownMsg.msgExSet:type_name -> MsgExtItem
 	54,  // 25: DownMsg.msgExts:type_name -> MsgExtItem
 	98,  // 26: DownMsg.converTags:type_name -> ConverTag
-	172, // 27: DownMsg.transMsgMap:type_name -> DownMsg.TransMsgMapEntry
+	173, // 27: DownMsg.transMsgMap:type_name -> DownMsg.TransMsgMapEntry
 	135, // 28: DownMsg.grpMemberInfo:type_name -> GrpMemberInfo
 	132, // 29: DownMsg.friendInfo:type_name -> FriendInfo
 	100, // 30: DownMsg.senderInfo:type_name -> UserInfo
@@ -12747,14 +12850,14 @@ var file_commons_pbdefines_appmessages_proto_depIdxs = []int32{
 	34,  // 116: TagConvers.convers:type_name -> SimpleConversation
 	98,  // 117: UserConverTags.tags:type_name -> ConverTag
 	8,   // 118: ConverTag.tagType:type_name -> ConverTagType
-	173, // 119: ConverExts.converTags:type_name -> ConverExts.ConverTagsEntry
-	174, // 120: ConverExts.globalConverTags:type_name -> ConverExts.GlobalConverTagsEntry
+	174, // 119: ConverExts.converTags:type_name -> ConverExts.ConverTagsEntry
+	175, // 120: ConverExts.globalConverTags:type_name -> ConverExts.GlobalConverTagsEntry
 	31,  // 121: UserInfo.extFields:type_name -> KvItem
 	31,  // 122: UserInfo.settings:type_name -> KvItem
 	31,  // 123: UserInfo.statuses:type_name -> KvItem
 	9,   // 124: UserInfo.userType:type_name -> UserType
 	100, // 125: UserInfos.userInfos:type_name -> UserInfo
-	175, // 126: UserInfosResp.userInfoMap:type_name -> UserInfosResp.UserInfoMapEntry
+	176, // 126: UserInfosResp.userInfoMap:type_name -> UserInfosResp.UserInfoMapEntry
 	31,  // 127: UserRegResp.extFields:type_name -> KvItem
 	108, // 128: UserOnlineStatusResp.items:type_name -> UserOnlineItem
 	170, // 129: UserOnlineItem.devices:type_name -> UserOnlineDevice
@@ -12765,22 +12868,22 @@ var file_commons_pbdefines_appmessages_proto_depIdxs = []int32{
 	121, // 134: UserUndisturb.rules:type_name -> UserUndisturbItem
 	129, // 135: FriendMembersReq.friendMembers:type_name -> FriendMember
 	129, // 136: QryFriendsResp.items:type_name -> FriendMember
-	176, // 137: CheckFriendsResp.checkResults:type_name -> CheckFriendsResp.CheckResultsEntry
+	177, // 137: CheckFriendsResp.checkResults:type_name -> CheckFriendsResp.CheckResultsEntry
 	132, // 138: FriendInfos.items:type_name -> FriendInfo
 	31,  // 139: GroupInfo.extFields:type_name -> KvItem
 	31,  // 140: GroupInfo.settings:type_name -> KvItem
 	31,  // 141: GrpMemberInfo.extFields:type_name -> KvItem
 	31,  // 142: GroupMembersReq.extFields:type_name -> KvItem
 	31,  // 143: GroupMembersReq.settings:type_name -> KvItem
-	177, // 144: GroupInfosResp.groupInfoMap:type_name -> GroupInfosResp.GroupInfoMapEntry
+	178, // 144: GroupInfosResp.groupInfoMap:type_name -> GroupInfosResp.GroupInfoMapEntry
 	144, // 145: GroupMembersResp.items:type_name -> GroupMember
 	31,  // 146: GroupMember.extFields:type_name -> KvItem
 	31,  // 147: GroupMember.settings:type_name -> KvItem
 	9,   // 148: GroupMember.memberType:type_name -> UserType
-	178, // 149: CheckGroupMembersResp.memberIdMap:type_name -> CheckGroupMembersResp.MemberIdMapEntry
-	179, // 150: QryGrpMemberSettingsResp.groupSettings:type_name -> QryGrpMemberSettingsResp.GroupSettingsEntry
-	180, // 151: QryGrpMemberSettingsResp.memberSettings:type_name -> QryGrpMemberSettingsResp.MemberSettingsEntry
-	181, // 152: QryGrpMemberSettingsResp.memberExts:type_name -> QryGrpMemberSettingsResp.MemberExtsEntry
+	179, // 149: CheckGroupMembersResp.memberIdMap:type_name -> CheckGroupMembersResp.MemberIdMapEntry
+	180, // 150: QryGrpMemberSettingsResp.groupSettings:type_name -> QryGrpMemberSettingsResp.GroupSettingsEntry
+	181, // 151: QryGrpMemberSettingsResp.memberSettings:type_name -> QryGrpMemberSettingsResp.MemberSettingsEntry
+	182, // 152: QryGrpMemberSettingsResp.memberExts:type_name -> QryGrpMemberSettingsResp.MemberExtsEntry
 	11,  // 153: RtcConverBindReq.action:type_name -> RtcConverBindAction
 	4,   // 154: RtcConverBindReq.channelType:type_name -> ChannelType
 	12,  // 155: QryFileCredReq.file_type:type_name -> FileType
@@ -12796,14 +12899,15 @@ var file_commons_pbdefines_appmessages_proto_depIdxs = []int32{
 	168, // 165: UserStatusList.items:type_name -> UserStatusItem
 	108, // 166: UserStatusItem.onlineStatus:type_name -> UserOnlineItem
 	21,  // 167: UserStatusFriDispatch.msg:type_name -> DownMsg
-	23,  // 168: DownMsg.TransMsgMapEntry.value:type_name -> TransMsgContent
-	100, // 169: UserInfosResp.UserInfoMapEntry.value:type_name -> UserInfo
-	134, // 170: GroupInfosResp.GroupInfoMapEntry.value:type_name -> GroupInfo
-	171, // [171:171] is the sub-list for method output_type
-	171, // [171:171] is the sub-list for method input_type
-	171, // [171:171] is the sub-list for extension type_name
-	171, // [171:171] is the sub-list for extension extendee
-	0,   // [0:171] is the sub-list for field type_name
+	4,   // 168: BatchRecallMsgReq.channelType:type_name -> ChannelType
+	23,  // 169: DownMsg.TransMsgMapEntry.value:type_name -> TransMsgContent
+	100, // 170: UserInfosResp.UserInfoMapEntry.value:type_name -> UserInfo
+	134, // 171: GroupInfosResp.GroupInfoMapEntry.value:type_name -> GroupInfo
+	172, // [172:172] is the sub-list for method output_type
+	172, // [172:172] is the sub-list for method input_type
+	172, // [172:172] is the sub-list for extension type_name
+	172, // [172:172] is the sub-list for extension extendee
+	0,   // [0:172] is the sub-list for field type_name
 }
 
 func init() { file_commons_pbdefines_appmessages_proto_init() }
@@ -12821,7 +12925,7 @@ func file_commons_pbdefines_appmessages_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_commons_pbdefines_appmessages_proto_rawDesc), len(file_commons_pbdefines_appmessages_proto_rawDesc)),
 			NumEnums:      15,
-			NumMessages:   167,
+			NumMessages:   168,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
