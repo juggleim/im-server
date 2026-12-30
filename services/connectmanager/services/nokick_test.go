@@ -28,7 +28,17 @@ func TestNoKickAdmission(t *testing.T) {
 			old.active = !tc.inactive
 			putInContextCacheForTest(old)
 			defer RemoveFromContextCache(old)
-			incoming := newFakeWsContextWithDevice(app, "user", "new", "device", string(commonservices.Platform_Android))
+			if tc.inactive {
+				key := getUserIdentifier(app, "user")
+				lock := GetLock(key)
+				lock.Lock()
+				defer lock.Unlock()
+				if hasActiveMobileLocked(key, "new", "other") {
+					t.Fatal("inactive device must not block a new login")
+				}
+				return
+			}
+			incoming := newFakeWsContextWithDevice(app, "user", "new", "other", string(commonservices.Platform_Android))
 			defer RemoveFromContextCache(incoming)
 			before := GetOnlineConnectMetrics()
 			code := admitConnection(incoming, true, true)
@@ -39,11 +49,45 @@ func TestNoKickAdmission(t *testing.T) {
 				if !old.IsActive() || GetConnectCtxBySession("old") != old {
 					t.Fatal("existing mobile session lost")
 				}
+				imcontext.SetContextAttr(incoming, imcontext.StateKey_DeviceID, "device")
 				// A legacy client omits noKick and still follows the app's normal policy.
 				code = admitConnection(incoming, (&codec.ConnectMsgBody{}).GetNoKick(), true)
 			}
 			if code != errs.IMErrorCode_SUCCESS || !imcontext.CheckConnected(incoming) || GetConnectCtxBySession("new") != incoming {
 				t.Fatalf("login should succeed, code=%d", code)
+			}
+		})
+	}
+}
+
+func TestNoKickReconnect(t *testing.T) {
+	for _, tc := range []struct {
+		name, device string
+		other        bool
+		want         errs.IMErrorCode
+	}{
+		{"same device", "A", false, errs.IMErrorCode_SUCCESS},
+		{"another device also online", "A", true, errs.IMErrorCode_CONNECT_MOBILE_ALREADY_ONLINE},
+		{"empty IDs", "", false, errs.IMErrorCode_CONNECT_MOBILE_ALREADY_ONLINE},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := t.Name()
+			commonservices.SetAppInfoForTest(app, &commonservices.AppInfo{KickMode: 0})
+			old := newFakeWsContextWithDevice(app, "user", "old", tc.device, string(commonservices.Platform_IOS))
+			putInContextCacheForTest(old)
+			defer RemoveFromContextCache(old)
+			if tc.other {
+				other := newFakeWsContextWithDevice(app, "user", "other", "B", string(commonservices.Platform_Android))
+				putInContextCacheForTest(other)
+				defer RemoveFromContextCache(other)
+			}
+			incoming := newFakeWsContextWithDevice(app, "user", "new", tc.device, string(commonservices.Platform_IOS))
+			defer RemoveFromContextCache(incoming)
+			if got := TryPutInContextCache(incoming, true); got != tc.want {
+				t.Fatalf("code=%d, want %d", got, tc.want)
+			}
+			if GetConnectCtxBySession("old") != old || !old.IsActive() {
+				t.Fatal("old session was evicted")
 			}
 		})
 	}

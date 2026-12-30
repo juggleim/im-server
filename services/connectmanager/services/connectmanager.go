@@ -73,7 +73,7 @@ func admitConnection(ctx imcontext.WsHandleContext, noKick, kickEnabled bool) er
 		lock.Lock()
 		defer lock.Unlock()
 		// Check and register under the same user lock to serialize concurrent logins.
-		if kickEnabled && noKick && hasActiveMobileLocked(identifier, session) {
+		if kickEnabled && noKick && hasActiveMobileLocked(identifier, session, deviceId) {
 			return errs.IMErrorCode_CONNECT_MOBILE_ALREADY_ONLINE
 		}
 		imcontext.SetContextAttr(ctx, imcontext.StateKey_Connected, "1")
@@ -133,13 +133,17 @@ func admitConnection(ctx imcontext.WsHandleContext, noKick, kickEnabled bool) er
 	return errs.IMErrorCode_SUCCESS
 }
 
-func hasActiveMobileLocked(identifier, session string) bool {
+func hasActiveMobileLocked(identifier, session, deviceId string) bool {
 	sessions, ok := OnlineUserConnectMap.Load(identifier)
 	if !ok {
 		return false
 	}
 	for id, existing := range sessions.(map[string]imcontext.WsHandleContext) {
 		if id == session || !existing.IsActive() {
+			continue
+		}
+		// A reconnect gets a new session. Empty IDs cannot establish device identity.
+		if deviceId != "" && imcontext.GetDeviceId(existing) == deviceId {
 			continue
 		}
 		switch commonservices.Platform(imcontext.GetPlatform(existing)) {
