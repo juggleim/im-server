@@ -16,8 +16,11 @@ import (
 var msgSyncBatchCount int = 200
 
 func SyncMessages(ctx context.Context, syncMsg *pbobjs.SyncMsgReq) (errs.IMErrorCode, *pbobjs.DownMsgSet) {
-	userId := bases.GetTargetIdFromCtx(ctx)
+	userId := bases.GetRequesterIdFromCtx(ctx)
 	appKey := bases.GetAppKeyFromCtx(ctx)
+	if appKey == "" || userId == "" || bases.GetTargetIdFromCtx(ctx) != userId {
+		return errs.IMErrorCode_MSG_PARAM_ILLEGAL, &pbobjs.DownMsgSet{}
+	}
 
 	appinfo, exist := commonservices.GetAppInfo(appKey)
 	restrictTime := time.Now().Add(-time.Minute * 1440).UnixMilli()

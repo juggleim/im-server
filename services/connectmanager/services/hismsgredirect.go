@@ -13,6 +13,9 @@ type IGetChannelType interface {
 func HisMsgRedirect(method string, data []byte, fromId, targetId string) (string, bool) {
 	var typeGetter IGetChannelType
 	switch method {
+	case "sync_msgs":
+		// Route the private mailbox by the authenticated connection, not the client target.
+		return fromId, true
 	case "clean_hismsg":
 		var req pbobjs.CleanHisMsgReq
 		err := tools.PbUnMarshal(data, &req)
