@@ -31,13 +31,18 @@ type ImListener interface {
 type ImListenerImpl struct{}
 
 func (listener *ImListenerImpl) ExceptionCaught(ctx imcontext.WsHandleContext, code errs.IMErrorCode, e error) {
+	if !imcontext.TryClaimDisconnect(ctx) {
+		return
+	}
 	logs.NewLogEntity().WithField("service_name", imcontext.ServiceName).
 		WithField("session", imcontext.GetConnSession(ctx)).
 		WithField("action", imcontext.Action_Disconnect).
 		WithField("code", code).
 		WithField("err", e).Info("")
-	services.RemoveFromContextCache(ctx)
-	services.Offline(ctx, code)
+	if imcontext.CheckConnected(ctx) {
+		services.RemoveFromContextCache(ctx)
+		services.Offline(ctx, code)
+	}
 }
 
 func (listener *ImListenerImpl) Connected(msg *codec.ConnectMsgBody, ctx imcontext.WsHandleContext) {
@@ -63,7 +68,14 @@ func (listener *ImListenerImpl) Connected(msg *codec.ConnectMsgBody, ctx imconte
 		Version:  msg.SdkVersion,
 	}
 	//check something
-	if code, ext := services.CheckLogin(ctx, msg); code > 0 {
+	code, ext := services.CheckLogin(ctx, msg)
+	if code == 0 {
+		imcontext.SetContextAttr(ctx, imcontext.StateKey_Appkey, msg.Appkey)
+		imcontext.SetContextAttr(ctx, imcontext.StateKey_Platform, msg.Platform)
+		imcontext.SetContextAttr(ctx, imcontext.StateKey_Version, msg.SdkVersion)
+		code = int32(services.TryPutInContextCache(ctx, msg.NoKick))
+	}
+	if code > 0 {
 		//connect log
 		uId := imcontext.GetContextAttrString(ctx, imcontext.StateKey_UserID)
 		if uId != "" {
@@ -96,7 +108,6 @@ func (listener *ImListenerImpl) Connected(msg *codec.ConnectMsgBody, ctx imconte
 			WithField("code", ucLog.Code).Info("")
 		return
 	}
-	imcontext.SetContextAttr(ctx, imcontext.StateKey_Connected, "1")
 	userId := imcontext.GetContextAttrString(ctx, imcontext.StateKey_UserID)
 	//success
 	logs.NewLogEntity().WithField("service_name", imcontext.ServiceName).
@@ -111,12 +122,6 @@ func (listener *ImListenerImpl) Connected(msg *codec.ConnectMsgBody, ctx imconte
 		WithField("push_token", msg.PushToken).
 		WithField("instance_id", msg.InstanceId).Info("")
 	commonservices.ReportUserLogin(msg.Appkey, userId)
-
-	imcontext.SetContextAttr(ctx, imcontext.StateKey_Appkey, msg.Appkey)
-	imcontext.SetContextAttr(ctx, imcontext.StateKey_DeviceID, msg.DeviceId)
-	imcontext.SetContextAttr(ctx, imcontext.StateKey_Platform, msg.Platform)
-	imcontext.SetContextAttr(ctx, imcontext.StateKey_Version, msg.SdkVersion)
-	services.PutInContextCache(ctx)
 
 	//reg push token
 	services.RegPushToken(ctx, msg.Appkey, userId, msg.DeviceId, msg.Platform, msg.PushChannel, msg.PackageName, msg.PushToken, msg.VoipToken)
@@ -138,6 +143,9 @@ func (listener *ImListenerImpl) Connected(msg *codec.ConnectMsgBody, ctx imconte
 }
 
 func (listener *ImListenerImpl) Diconnected(msg *codec.DisconnectMsgBody, ctx imcontext.WsHandleContext) {
+	if !imcontext.TryClaimDisconnect(ctx) {
+		return
+	}
 	if msg == nil {
 		logs.NewLogEntity().Error("disconnect body is nil")
 		msg = &codec.DisconnectMsgBody{}

@@ -300,6 +300,11 @@ func setFieldValue(field reflect.Value, typ reflect.Type, val string) {
 	}
 }
 
+// SetAppInfoForTest seeds the local cache for connection tests without a database.
+func SetAppInfoForTest(appkey string, info *AppInfo) {
+	appInfoCache.Add(appkey, info)
+}
+
 func GetAppInfo(appkey string) (*AppInfo, bool) {
 	val, ok := appInfoCache.GetByCreator(appkey, nil)
 	if ok {

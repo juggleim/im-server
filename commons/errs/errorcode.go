@@ -74,6 +74,7 @@ var (
 	IMErrorCode_CONNECT_FUNCTIONDISABLED        IMErrorCode = 11021
 	IMErrorCode_CONNECT_KICKED_BY_SELF          IMErrorCode = 11022
 	IMErrorCode_CONNECT_UNBINDDEVICE            IMErrorCode = 11023
+	IMErrorCode_CONNECT_MOBILE_ALREADY_ONLINE   IMErrorCode = 11024 // 已有移动端在线
 )
 
 // msg errorcode

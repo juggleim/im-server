@@ -82,14 +82,29 @@ func (server *ImWebsocketServer) ImWsServer(w http.ResponseWriter, r *http.Reque
 func (server *ImWebsocketServer) Stop() {}
 
 type ImWebsocketChild struct {
-	stopChan         chan struct{}
-	wsConn           *websocket.Conn
-	isActive         atomic.Bool
-	messageListener  ImListener
-	latestActiveTime atomic.Int64
-	ticker           *time.Ticker
-	stopOnce         sync.Once
-	writeLock        sync.Mutex
+	stopChan          chan struct{}
+	wsConn            imSocket
+	isActive          atomic.Bool
+	messageListener   ImListener
+	latestActiveTime  atomic.Int64
+	ticker            *time.Ticker
+	stopOnce          sync.Once
+	writeLock         sync.Mutex
+	closeCode         errs.IMErrorCode
+	closeErr          error
+	disconnectClaimed atomic.Bool
+}
+
+// Close must unblock ReadMessage so the reader can finish session cleanup.
+type imSocket interface {
+	ReadMessage() (int, []byte, error)
+	SetPongHandler(func(string) error)
+	SetReadDeadline(time.Time) error
+	SetWriteDeadline(time.Time) error
+	WriteMessage(int, []byte) error
+	WriteControl(int, []byte, time.Time) error
+	Close() error
+	RemoteAddr() net.Addr
 }
 
 func (child *ImWebsocketChild) startWsListener(referer, clientIp, clientHost string) {
@@ -116,7 +131,14 @@ func (child *ImWebsocketChild) startWsListener(referer, clientIp, clientHost str
 	})
 
 	// start ticker
-	child.startTicker(ctx, handler)
+	child.startTicker()
+	// Only the reader cleans up, after any in-progress login has returned.
+	defer func() {
+		child.Stop() // wait for the first stopWithCause to finish
+		if child.closeErr != nil {
+			handler.HandleException(ctx, child.closeCode, child.closeErr)
+		}
+	}()
 
 	for child.isActive.Load() {
 		_, message, err := child.wsConn.ReadMessage()
@@ -124,10 +146,7 @@ func (child *ImWebsocketChild) startWsListener(referer, clientIp, clientHost str
 		child.latestActiveTime.Store(time.Now().UnixMilli())
 
 		if err != nil {
-			if child.isActive.Load() {
-				child.Stop()
-				handler.HandleException(ctx, errs.IMErrorCode_CONNECT_CLOSE_NET_ERR, err)
-			}
+			child.stopWithCause(errs.IMErrorCode_CONNECT_CLOSE_NET_ERR, err)
 			break
 		}
 
@@ -139,8 +158,7 @@ func (child *ImWebsocketChild) startWsListener(referer, clientIp, clientHost str
 		err = tools.PbUnMarshal(message, wsMsg)
 		if err != nil {
 			fmt.Println("failed to decode pb data:", err)
-			child.Stop()
-			handler.HandleException(ctx, errs.IMErrorCode_CONNECT_CLOSE_PB_DECODE_FAIL, err)
+			child.stopWithCause(errs.IMErrorCode_CONNECT_CLOSE_PB_DECODE_FAIL, err)
 			break
 		}
 
@@ -151,7 +169,20 @@ func (child *ImWebsocketChild) startWsListener(referer, clientIp, clientHost str
 	}
 }
 
-func (child *ImWebsocketChild) startTicker(ctx imcontext.WsHandleContext, handler IMWebsocketMsgHandler) {
+func (child *ImWebsocketChild) writePing() bool {
+	child.writeLock.Lock()
+	defer child.writeLock.Unlock()
+	if !child.isActive.Load() {
+		return false
+	}
+	if err := child.wsConn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second)); err != nil {
+		child.stopWithCause(errs.IMErrorCode_CONNECT_CLOSE_HEARTBEAT_TIMEOUT, err)
+		return false
+	}
+	return true
+}
+
+func (child *ImWebsocketChild) startTicker() {
 	if child.ticker == nil {
 		child.ticker = time.NewTicker(5 * time.Second)
 	} else {
@@ -162,23 +193,13 @@ func (child *ImWebsocketChild) startTicker(ctx imcontext.WsHandleContext, handle
 		for {
 			select {
 			case <-ticker.C:
-				if !child.isActive.Load() {
-					return
-				}
-				// 发送 Ping 检测连接是否存活（与业务写共用 writeLock，满足 gorilla 串行写要求）
-				child.writeLock.Lock()
-				err := child.wsConn.WriteControl(websocket.PingMessage, []byte{}, time.Now().Add(5*time.Second))
-				child.writeLock.Unlock()
-				if err != nil {
-					child.Stop()
-					handler.HandleException(ctx, errs.IMErrorCode_CONNECT_CLOSE_HEARTBEAT_TIMEOUT, err)
+				if !child.writePing() {
 					return
 				}
 				current := time.Now().UnixMilli()
 				interval := current - child.latestActiveTime.Load()
 				if interval > 300*1000 {
-					child.Stop()
-					handler.HandleException(ctx, errs.IMErrorCode_CONNECT_CLOSE_HEARTBEAT_TIMEOUT, errors.New("user inactive more than 5min"))
+					child.stopWithCause(errs.IMErrorCode_CONNECT_CLOSE_HEARTBEAT_TIMEOUT, errors.New("user inactive more than 5min"))
 					return
 				}
 			case <-child.stopChan:
@@ -189,8 +210,13 @@ func (child *ImWebsocketChild) startTicker(ctx imcontext.WsHandleContext, handle
 }
 
 func (child *ImWebsocketChild) Stop() {
+	child.stopWithCause(0, nil)
+}
+
+func (child *ImWebsocketChild) stopWithCause(code errs.IMErrorCode, err error) {
 	child.stopOnce.Do(func() {
 		child.isActive.Store(false)
+		child.closeCode, child.closeErr = code, err
 		close(child.stopChan)
 		if child.wsConn != nil {
 			_ = child.wsConn.Close()
@@ -200,7 +226,7 @@ func (child *ImWebsocketChild) Stop() {
 
 type WsHandleContextImpl struct {
 	wsChild    *ImWebsocketChild
-	conn       *websocket.Conn
+	conn       imSocket
 	attachment interface{}
 }
 
@@ -220,10 +246,12 @@ func (ctx *WsHandleContextImpl) Write(message interface{}) {
 			if !ctx.wsChild.isActive.Load() {
 				return
 			}
-			_ = ctx.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-			err = ctx.conn.WriteMessage(websocket.BinaryMessage, bs)
-			if err != nil && ctx.wsChild.isActive.Load() && !isExpectedClosedConnError(err) {
-				fmt.Println("write result:", err)
+			err = ctx.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			if err == nil {
+				err = ctx.conn.WriteMessage(websocket.BinaryMessage, bs)
+			}
+			if err != nil {
+				ctx.wsChild.stopWithCause(errs.IMErrorCode_CONNECT_CLOSE_NET_ERR, fmt.Errorf("websocket write: %w", err))
 			}
 		} else {
 			fmt.Println(err)
@@ -233,11 +261,8 @@ func (ctx *WsHandleContextImpl) Write(message interface{}) {
 	}
 }
 
-func isExpectedClosedConnError(err error) bool {
-	if err == nil {
-		return false
-	}
-	return errors.Is(err, net.ErrClosed) || strings.Contains(err.Error(), "use of closed network connection")
+func (ctx *WsHandleContextImpl) TryClaimDisconnect() bool {
+	return ctx.wsChild != nil && ctx.wsChild.disconnectClaimed.CompareAndSwap(false, true)
 }
 
 func (ctx *WsHandleContextImpl) Close(err error) {

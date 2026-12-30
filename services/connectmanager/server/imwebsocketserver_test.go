@@ -4,8 +4,14 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"im-server/commons/errs"
+	"im-server/commons/tools"
+	"im-server/services/connectmanager/server/codec"
+	"im-server/services/connectmanager/server/imcontext"
 )
 
 func TestImWebsocketChildStopConcurrentSafe(t *testing.T) {
@@ -61,14 +67,124 @@ func TestWsHandleContextWriteSkipsInactiveConnection(t *testing.T) {
 	ctx.Write(nil)
 }
 
-func TestIsExpectedClosedConnError(t *testing.T) {
-	if !isExpectedClosedConnError(net.ErrClosed) {
-		t.Fatal("net.ErrClosed must be treated as an expected disconnect")
+type failingIMSocket struct {
+	imSocket
+	first                    []byte
+	entered, release, closed chan struct{}
+	err                      error
+	writes                   atomic.Int32
+}
+
+func (s *failingIMSocket) SetPongHandler(func(string) error) {}
+func (s *failingIMSocket) SetReadDeadline(time.Time) error   { return nil }
+func (s *failingIMSocket) SetWriteDeadline(time.Time) error  { return nil }
+func (s *failingIMSocket) ReadMessage() (int, []byte, error) {
+	if s.first != nil {
+		b := s.first
+		s.first = nil
+		return 2, b, nil
 	}
-	if !isExpectedClosedConnError(errors.New("write tcp: use of closed network connection")) {
-		t.Fatal("closed network connection must be treated as an expected disconnect")
+	<-s.closed
+	return 0, nil, net.ErrClosed
+}
+func (s *failingIMSocket) WriteMessage(int, []byte) error {
+	if s.writes.Add(1) == 1 {
+		close(s.entered)
 	}
-	if isExpectedClosedConnError(errors.New("i/o timeout")) {
-		t.Fatal("an active connection timeout must remain observable")
+	<-s.release
+	return s.err
+}
+func (s *failingIMSocket) Close() error { close(s.closed); return nil }
+
+func (s *failingIMSocket) WriteControl(int, []byte, time.Time) error {
+	s.writes.Add(1)
+	return s.err
+}
+
+func TestPingFailureStopsSocketOnce(t *testing.T) {
+	s := &failingIMSocket{closed: make(chan struct{}), err: errors.New("ping failed")}
+	child := &ImWebsocketChild{wsConn: s, stopChan: make(chan struct{})}
+	child.isActive.Store(true)
+	if child.writePing() || child.writePing() || child.isActive.Load() || s.writes.Load() != 1 {
+		t.Fatal("failed ping should stop all subsequent writes")
+	}
+	child.stopWithCause(errs.IMErrorCode_CONNECT_CLOSE_NET_ERR, net.ErrClosed)
+	if child.closeCode != errs.IMErrorCode_CONNECT_CLOSE_HEARTBEAT_TIMEOUT || child.closeErr != s.err {
+		t.Fatal("reader replaced the original heartbeat failure")
+	}
+}
+
+type transportListener struct {
+	ImListener
+	ready     chan imcontext.WsHandleContext
+	onFailure func(imcontext.WsHandleContext, errs.IMErrorCode, error)
+}
+
+func (l *transportListener) Connected(_ *codec.ConnectMsgBody, ctx imcontext.WsHandleContext) {
+	l.ready <- ctx
+}
+func (l *transportListener) ExceptionCaught(ctx imcontext.WsHandleContext, code errs.IMErrorCode, err error) {
+	l.onFailure(ctx, code, err)
+}
+
+func TestWriteFailureStopsQueuedWritesAndPreservesFirstCause(t *testing.T) {
+	for _, graceful := range []bool{false, true} {
+		name := "write failure"
+		if graceful {
+			name = "explicit close during write"
+		}
+		t.Run(name, func(t *testing.T) {
+			frame, err := tools.PbMarshal(&codec.ImWebsocketMsg{Cmd: int32(codec.Cmd_Connect), Testof: &codec.ImWebsocketMsg_ConnectMsgBody{ConnectMsgBody: &codec.ConnectMsgBody{}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := &failingIMSocket{first: frame, entered: make(chan struct{}), release: make(chan struct{}), closed: make(chan struct{}), err: errors.New("broken pipe")}
+			var callbacks atomic.Int32
+			l := &transportListener{ready: make(chan imcontext.WsHandleContext, 1), onFailure: func(ctx imcontext.WsHandleContext, code errs.IMErrorCode, err error) {
+				callbacks.Add(1)
+				if code != errs.IMErrorCode_CONNECT_CLOSE_NET_ERR || !errors.Is(err, s.err) || ctx.IsActive() {
+					t.Errorf("unexpected disconnect: %v %v active=%v", code, err, ctx.IsActive())
+				}
+				ctx.Close(nil) // cleanup can reenter Close without deadlocking
+			}}
+			child := &ImWebsocketChild{wsConn: s, stopChan: make(chan struct{}), messageListener: l}
+			child.isActive.Store(true)
+			readerDone := make(chan struct{})
+			go func() { defer close(readerDone); child.startWsListener("", "", "") }()
+			var ctx imcontext.WsHandleContext
+			select {
+			case ctx = <-l.ready:
+			case <-time.After(2 * time.Second):
+				t.Fatal("reader not ready")
+			}
+			var writers sync.WaitGroup
+			for i := 0; i < 32; i++ {
+				writers.Add(1)
+				go func() { defer writers.Done(); ctx.Write(codec.NewPingMessage()) }()
+			}
+			select {
+			case <-s.entered:
+			case <-time.After(2 * time.Second):
+				t.Fatal("writer not ready")
+			}
+			if graceful {
+				ctx.Close(nil)
+			}
+			close(s.release)
+			select {
+			case <-readerDone:
+			case <-time.After(2 * time.Second):
+				t.Fatal("read loop did not finish")
+			}
+			writers.Wait()
+			ctx.Write(codec.NewPingMessage())
+			want := int32(1)
+			if graceful {
+				want = 0
+			}
+			if s.writes.Load() != 1 || callbacks.Load() != want || ctx.IsActive() {
+				t.Fatalf("writes=%d callbacks=%d active=%v", s.writes.Load(), callbacks.Load(), ctx.IsActive())
+			}
+		})
 	}
 }

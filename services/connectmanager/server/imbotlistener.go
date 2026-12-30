@@ -28,7 +28,14 @@ func (listener *ImBotListenerImpl) Connected(msg *codec.ConnectMsgBody, ctx imco
 	clientIp := imcontext.GetContextAttrString(ctx, imcontext.StateKey_ClientIp)
 	clientHost := imcontext.GetContextAttrString(ctx, imcontext.StateKey_ClientHost)
 	//check login
-	if code := services.CheckBotLogin(ctx, msg); code != errs.IMErrorCode_SUCCESS {
+	code := services.CheckBotLogin(ctx, msg)
+	if code == errs.IMErrorCode_SUCCESS {
+		imcontext.SetContextAttr(ctx, imcontext.StateKey_Appkey, msg.Appkey)
+		imcontext.SetContextAttr(ctx, imcontext.StateKey_Version, msg.SdkVersion)
+		imcontext.SetContextAttr(ctx, imcontext.StateKey_Platform, msg.Platform)
+		code = services.TryPutInContextCache(ctx, msg.NoKick)
+	}
+	if code != errs.IMErrorCode_SUCCESS {
 		uId := imcontext.GetContextAttrString(ctx, imcontext.StateKey_UserID)
 		if uId == "" {
 			uId = msg.Token
@@ -55,7 +62,6 @@ func (listener *ImBotListenerImpl) Connected(msg *codec.ConnectMsgBody, ctx imco
 			WithField("code", code).Info("")
 		return
 	}
-	imcontext.SetContextAttr(ctx, imcontext.StateKey_Connected, "1")
 	userId := imcontext.GetContextAttrString(ctx, imcontext.StateKey_UserID)
 	//success
 	logs.NewLogEntity().WithField("service_name", imcontext.ServiceName).
@@ -67,10 +73,6 @@ func (listener *ImBotListenerImpl) Connected(msg *codec.ConnectMsgBody, ctx imco
 		WithField("client_host", clientHost).
 		WithField("platform", msg.Platform).
 		WithField("version", msg.SdkVersion).Info("")
-	imcontext.SetContextAttr(ctx, imcontext.StateKey_Appkey, msg.Appkey)
-	imcontext.SetContextAttr(ctx, imcontext.StateKey_Version, msg.SdkVersion)
-	imcontext.SetContextAttr(ctx, imcontext.StateKey_Platform, msg.Platform)
-	services.PutInContextCache(ctx)
 	msgAck := codec.NewConnectAckMessage(&codec.ConnectAckMsgBody{
 		Code:      int32(errs.IMErrorCode_SUCCESS),
 		UserId:    userId,

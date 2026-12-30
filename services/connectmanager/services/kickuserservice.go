@@ -53,6 +53,10 @@ func KickUser(ctx context.Context, req *pbobjs.KickUserReq, code errs.IMErrorCod
 
 	for _, ctx := range ctxs {
 		tmpCtx := ctx
+		// Write can trigger ExceptionCaught before it returns.
+		if !imcontext.TryClaimDisconnect(tmpCtx) {
+			continue
+		}
 		RemoveFromContextCache(tmpCtx)
 		msgAck := codec.NewDisconnectMessage(&codec.DisconnectMsgBody{
 			Code:      int32(code),
@@ -62,7 +66,6 @@ func KickUser(ctx context.Context, req *pbobjs.KickUserReq, code errs.IMErrorCod
 		tmpCtx.Write(msgAck)
 		logs.Infof("session:%s\taction:%s\tcode:%d", imcontext.GetConnSession(tmpCtx), imcontext.Action_Disconnect, msgAck.MsgBody.Code)
 		go func() {
-			RemoveFromContextCache(tmpCtx)
 			Offline(tmpCtx, code)
 			time.Sleep(time.Millisecond * 50)
 			tmpCtx.Close(errors.New("kick off"))

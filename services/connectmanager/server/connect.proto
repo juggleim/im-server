@@ -28,6 +28,7 @@ message ConnectMsgBody{
     string language = 18; //语言设置
     bool isBackend = 19;//app是否在后台
     string voipToken = 20;// voip token of iOS
+    bool noKick = 21;  // 是否不强制踢掉已在线的移动端
 }
 
 message ConnectAckMsgBody{
@@ -112,4 +113,3 @@ message ImWebsocketMsg {
         QueryConfirmMsgBody qryConfirmMsgBody = 18;
     }
 }
-

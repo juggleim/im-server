@@ -53,10 +53,17 @@ func GetConnectCtxByUser(appkey, userid string) map[string]imcontext.WsHandleCon
 	return ctxMapSnapshot
 }
 func PutInContextCache(ctx imcontext.WsHandleContext) {
+	TryPutInContextCache(ctx, false)
+}
+
+func TryPutInContextCache(ctx imcontext.WsHandleContext, noKick bool) errs.IMErrorCode {
+	appinfo, exist := commonservices.GetAppInfo(imcontext.GetAppkey(ctx))
+	return admitConnection(ctx, noKick, exist && appinfo != nil && appinfo.KickMode == 0)
+}
+
+func admitConnection(ctx imcontext.WsHandleContext, noKick, kickEnabled bool) errs.IMErrorCode {
 	session := imcontext.GetConnSession(ctx)
 	if session != "" {
-		storeOnlineSession(session, ctx)
-
 		appkey := imcontext.GetContextAttrString(ctx, imcontext.StateKey_Appkey)
 		userid := imcontext.GetContextAttrString(ctx, imcontext.StateKey_UserID)
 		identifier := getUserIdentifier(appkey, userid)
@@ -65,10 +72,15 @@ func PutInContextCache(ctx imcontext.WsHandleContext) {
 		lock := GetLock(identifier)
 		lock.Lock()
 		defer lock.Unlock()
+		// Check and register under the same user lock to serialize concurrent logins.
+		if kickEnabled && noKick && hasActiveMobileLocked(identifier, session) {
+			return errs.IMErrorCode_CONNECT_MOBILE_ALREADY_ONLINE
+		}
+		imcontext.SetContextAttr(ctx, imcontext.StateKey_Connected, "1")
+		storeOnlineSession(session, ctx)
 		userSessionMap := addUserSessionLocked(identifier, appkey, session, ctx)
 
-		appinfo, exist := commonservices.GetAppInfo(appkey)
-		if exist && appinfo != nil && appinfo.KickMode == 0 {
+		if kickEnabled {
 			//check other device and kick off
 			currentPlatform := imcontext.GetContextAttrString(ctx, imcontext.StateKey_Platform)
 			needRemoveSessions := []string{}
@@ -91,38 +103,55 @@ func PutInContextCache(ctx imcontext.WsHandleContext) {
 			}
 			//remove from cache
 			for _, sessionKey := range needRemoveSessions {
-				removeUserSessionLocked(identifier, appkey, sessionKey, userSessionMap)
-				kickCtxObj, exist := loadAndDeleteOnlineSession(sessionKey)
-				if exist && kickCtxObj != nil {
-					kickCtx := kickCtxObj.(imcontext.WsHandleContext)
-					go func() {
-						code := errs.IMErrorCode_CONNECT_KICKED_OFF
-						kickDeviceId := imcontext.GetDeviceId(kickCtx)
-						if deviceId == kickDeviceId {
-							code = errs.IMErrorCode_CONNECT_KICKED_BY_SELF
-						}
-						disconnectMsg := codec.NewDisconnectMessage(&codec.DisconnectMsgBody{
-							Code:      int32(code),
-							Timestamp: time.Now().UnixMilli(),
-						})
-						kickCtx.Write(disconnectMsg)
-						logs.Infof("session:%s\taction:%s\tcode:%d", imcontext.GetConnSession(kickCtx), imcontext.Action_Disconnect, disconnectMsg.MsgBody.Code)
-						RemoveFromContextCache(kickCtx)
-						Offline(kickCtx, code)
-						time.Sleep(time.Millisecond * 50)
-						kickCtx.Close(errors.New("kick off by other login"))
-					}()
+				kickCtx := userSessionMap[sessionKey]
+				if !imcontext.TryClaimDisconnect(kickCtx) {
+					continue
 				}
+				removeUserSessionLocked(identifier, appkey, sessionKey, userSessionMap)
+				deleteOnlineSession(sessionKey)
+				go func() {
+					code := errs.IMErrorCode_CONNECT_KICKED_OFF
+					kickDeviceId := imcontext.GetDeviceId(kickCtx)
+					if deviceId == kickDeviceId {
+						code = errs.IMErrorCode_CONNECT_KICKED_BY_SELF
+					}
+					disconnectMsg := codec.NewDisconnectMessage(&codec.DisconnectMsgBody{
+						Code:      int32(code),
+						Timestamp: time.Now().UnixMilli(),
+					})
+					kickCtx.Write(disconnectMsg)
+					logs.Infof("session:%s\taction:%s\tcode:%d", imcontext.GetConnSession(kickCtx), imcontext.Action_Disconnect, disconnectMsg.MsgBody.Code)
+					Offline(kickCtx, code)
+					time.Sleep(time.Millisecond * 50)
+					kickCtx.Close(errors.New("kick off by other login"))
+				}()
 			}
 		}
+	} else {
+		return errs.IMErrorCode_CONNECT_PARAM_REQUIRED
 	}
+	return errs.IMErrorCode_SUCCESS
+}
+
+func hasActiveMobileLocked(identifier, session string) bool {
+	sessions, ok := OnlineUserConnectMap.Load(identifier)
+	if !ok {
+		return false
+	}
+	for id, existing := range sessions.(map[string]imcontext.WsHandleContext) {
+		if id == session || !existing.IsActive() {
+			continue
+		}
+		switch commonservices.Platform(imcontext.GetPlatform(existing)) {
+		case commonservices.Platform_Android, commonservices.Platform_IOS, commonservices.Platform_Harmony:
+			return true
+		}
+	}
+	return false
 }
 
 func RemoveFromContextCache(ctx imcontext.WsHandleContext) {
 	session := imcontext.GetContextAttrString(ctx, imcontext.StateKey_ConnectSession)
-	if session != "" {
-		deleteOnlineSession(session)
-	}
 	appkey := imcontext.GetContextAttrString(ctx, imcontext.StateKey_Appkey)
 	userid := imcontext.GetContextAttrString(ctx, imcontext.StateKey_UserID)
 	identifier := getUserIdentifier(appkey, userid)
@@ -130,6 +159,7 @@ func RemoveFromContextCache(ctx imcontext.WsHandleContext) {
 	lock := GetLock(identifier)
 	lock.Lock()
 	defer lock.Unlock()
+	deleteOnlineSession(session)
 	if userSessionMapObj, ok := OnlineUserConnectMap.Load(identifier); ok {
 		userSessionMap := userSessionMapObj.(map[string]imcontext.WsHandleContext)
 		removeUserSessionLocked(identifier, appkey, session, userSessionMap)
